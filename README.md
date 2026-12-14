@@ -11,7 +11,7 @@ Renovate already uses) is left alone.
 
 | File | Manages |
 |---|---|
-| `docker.tf` | `docker-hosted`: a hosted Docker/OCI registry with path-based routing, so images are `192.168.1.204:8081/docker-hosted/<image>:<tag>` on the normal port. Tags are immutable (`ALLOW_ONCE`). |
+| `docker.tf` | `docker-hosted`: a hosted Docker/OCI registry with path-based routing, so images are `192.168.1.204:8081/docker-hosted/<image>:<tag>` on the normal port. Tags are immutable (`ALLOW_ONCE`); images older than 14 days are deleted (see Cleanup). |
 | `security.tf` | `docker-hosted-pull` / `docker-hosted-push` roles and the service users `ci-push` and `k8s-pull`, with generated passwords |
 | `realms.tf` | The **complete** list of active security realms: Local Authenticating + Docker Bearer Token (needed by Docker/Podman clients, see the comment there). Removing a realm here switches it off. |
 | `terraform.tf` | Backend, providers, the Nexus connection variables |
@@ -19,6 +19,26 @@ Renovate already uses) is left alone.
 State lives in S3 (`milanoid-labs-terraform-tofu-state`, key
 `nexus-config-terraform/terraform.tfstate`). CI's AWS roles for it are managed centrally
 in `milanoid-labs-terraform/bootstrap/aws-oidc/tofu_repos.tf`.
+
+## Cleanup
+
+`docker-hosted` deletes images pushed more than 14 days ago, through the cleanup policy
+`docker-hosted-14d`. The `datadrivers/nexus` provider can attach a policy to a repository
+(`docker.tf`) but can't create one or schedule tasks, so these were set up by hand in the UI
+(Settings → Repository → Cleanup Policies, and System → Tasks):
+
+| What | Setting |
+|---|---|
+| Cleanup policy `docker-hosted-14d` | Format `docker`, Component Age: published before **14** days, nothing else |
+| Task "Cleanup service" (Nexus creates it) | daily: runs every policy, soft-deletes the matching images |
+| Task "Docker - Delete unused manifests and images" | daily after the cleanup: deletes the layers no remaining image uses |
+| Task "Admin - Compact blob store" (`default`) | daily after that: frees the disk space the deleted blobs used |
+
+The policy must exist before `docker.tf` is applied with its name.
+
+Nothing protects the image in use: `VM_IMAGE` in homelab-cluster has to point at an image
+younger than 14 days, or the runner VMs can no longer pull it. Tags are immutable
+(`ALLOW_ONCE`), so a deleted image can't be pushed again under the same tag; build a new one.
 
 ## Credentials
 

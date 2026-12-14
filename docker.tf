@@ -26,4 +26,12 @@ resource "nexus_repository_docker_hosted" "docker_hosted" {
     # re-pushed tag would silently change what a pinned tag means.
     write_policy = "ALLOW_ONCE"
   }
+
+  # Deletes images pushed more than 14 days ago (each runner VM image is several GB, and the
+  # weekly rebuild adds one). The policy itself is made by hand in the UI, see README
+  # "Cleanup": the provider can only attach it. It must exist before this applies.
+  # Nothing protects a deployed image: bump VM_IMAGE in homelab-cluster within 14 days.
+  cleanup {
+    policy_names = ["docker-hosted-14d"]
+  }
 }
