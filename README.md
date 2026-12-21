@@ -52,6 +52,7 @@ on the GPU node `llmbox`. Needs Nexus >= 3.95 (upstream bearer token).
 | Blob store `huggingface` | `huggingface.tf`, path `/nexus-data/blobs-hf`, soft quota 20 GB remaining |
 | Realm `HuggingFaceToken` | `realms.tf` |
 | Repository `huggingface-proxy` | **by hand** (the provider has no Hugging Face resource), in the **classic UI**: Settings → Repository → Repositories → Create → huggingface (proxy); remote `https://huggingface.co`, blob store `huggingface`, HTTP auth **Preemptive Bearer Token** = a read-only HF token, connection timeout 120 s, Xet off. The new UI in 3.99.2 sends auth type `bearer`, which the backend rejects ("Unknown AuthenticationConfiguration type: bearer"); the REST API (`POST /v1/repositories/huggingface/proxy`, `"authentication": {"type": "bearerToken", ...}`) works too. |
+| Cleanup | **by hand**: policy `huggingface-90d` (Settings → Repository → Cleanup Policies; format huggingface, *Last downloaded* before **90** days), attached to `huggingface-proxy` in the classic UI (repository edit keeps the bearer token; a REST `PUT` would need it again, the GET doesn't return it). The daily "Cleanup service" task soft-deletes the matches; task "huggingface: compact blob store" (daily 02:30 UTC, made via `POST /v1/tasks`, `startDate` in epoch **milliseconds**) frees the space. The NAS LUN doesn't shrink (no UNMAP); freed space is reused by Nexus. |
 | Role `huggingface-pull`, user `hf-pull` | `huggingface.tf`; password: `tofu output -raw hf_pull_password` |
 
 Clients (huggingface_hub, transformers, vLLM):
