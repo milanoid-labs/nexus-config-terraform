@@ -51,13 +51,14 @@ on the GPU node `llmbox`. Needs Nexus >= 3.95 (upstream bearer token).
 | Disk | 400 GB thin iSCSI LUN `proxmox-nexus-hf` on the NAS (DSM host `proxmox` has Read/Write on it only), logged in by open-iscsi on the Proxmox host (default target, IPv4 portal, `node.startup=automatic`) → LVM storage `nas-nexus-hf` → LXC 203 `mp0` (`/opt/nexus/nexus-data/blobs-hf`, 398 GB ext4, `backup=0`). It's a cache: not in vzdump or Hyper Backup. The LUN doesn't support UNMAP, so deleted blobs don't shrink it on the NAS. |
 | Blob store `huggingface` | `huggingface.tf`, path `/nexus-data/blobs-hf`, soft quota 20 GB remaining |
 | Realm `HuggingFaceToken` | `realms.tf` |
-| Repository `huggingface-proxy` | **by hand** (the provider has no Hugging Face resource): Settings → Repositories → Create → huggingface (proxy); remote `https://huggingface.co`, blob store `huggingface`, HTTP auth **Bearer token** = a read-only HF token, connection/socket timeout 120 s |
+| Repository `huggingface-proxy` | **by hand** (the provider has no Hugging Face resource), in the **classic UI**: Settings → Repository → Repositories → Create → huggingface (proxy); remote `https://huggingface.co`, blob store `huggingface`, HTTP auth **Preemptive Bearer Token** = a read-only HF token, connection timeout 120 s, Xet off. The new UI in 3.99.2 sends auth type `bearer`, which the backend rejects ("Unknown AuthenticationConfiguration type: bearer"); the REST API (`POST /v1/repositories/huggingface/proxy`, `"authentication": {"type": "bearerToken", ...}`) works too. |
+| Role `huggingface-pull`, user `hf-pull` | `huggingface.tf`; password: `tofu output -raw hf_pull_password` |
 
 Clients (huggingface_hub, transformers, vLLM):
 
 ```sh
 export HF_ENDPOINT=http://192.168.1.204:8081/repository/huggingface-proxy
-export HF_TOKEN=<Nexus token: curl -u <user>:<password> $HF_ENDPOINT/api/token>
+export HF_TOKEN=<Nexus token: curl -u hf-pull:<password> $HF_ENDPOINT/api/token>
 export HF_HUB_DISABLE_XET=1          # Nexus doesn't proxy Xet
 export HF_HUB_DOWNLOAD_TIMEOUT=300   # Nexus caches the whole file before it answers
 export HF_HUB_ETAG_TIMEOUT=1800
